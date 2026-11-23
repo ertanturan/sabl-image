@@ -48,7 +48,7 @@ class UpdateController(QObject):
         self.auto_updates_action = QAction("Automatically Check for Updates", self)
         self.auto_updates_action.setCheckable(True)
         self.auto_updates_action.setChecked(
-            self._settings.value("updates/automatic", True, type=bool)
+            bool(self._settings.value("updates/automatic", True, type=bool))
         )
         self.auto_updates_action.toggled.connect(self._change_auto)
         menu.addAction(self.auto_updates_action)
@@ -71,7 +71,7 @@ class UpdateController(QObject):
     def check_if_due(self) -> None:
         if not self.auto_updates_action.isChecked():
             return
-        checked = self._settings.value("updates/last_successful_check", 0.0, type=float)
+        checked = float(self._settings.value("updates/last_successful_check", 0.0, type=float))
         if automatic_check_due(checked, time.time()):
             self._request(manual=False)
 
@@ -118,7 +118,7 @@ class UpdateController(QObject):
             self._show_result(update)
 
     def _restore_cache(self) -> None:
-        cached = self._settings.value("updates/latest_release_json", "", type=str)
+        cached = str(self._settings.value("updates/latest_release_json", "", type=str))
         if not cached:
             return
         try:
