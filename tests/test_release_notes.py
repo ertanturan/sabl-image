@@ -2,7 +2,6 @@ import sys
 from pathlib import Path
 
 from sabl_images.services.release_notes import (
-    installed_release_notes,
     load_release_notes,
     release_notes_directory,
 )
