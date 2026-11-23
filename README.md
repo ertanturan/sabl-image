@@ -1,34 +1,38 @@
 # Simple Images
 
-A free, offline, read-only image viewer for Windows.
+**Simple Images** is a free, offline, read-only image viewer for Windows.
 
-**Status:** initial development. No installer has been published yet. See [pull requests](https://github.com/ertanturan/sabl-image/pulls) for the viewer implementation.
+## Features
 
-## Goals
+- Opens many image formats using Pillow, Qt, HEIF and camera RAW decoders.
+- Common formats: PNG, JPEG, GIF, WebP, BMP, TIFF, ICO, SVG/SVGZ, AVIF, HEIC/HEIF.
+- Additional formats: PSD, TGA, DDS, JPEG 2000, PNM and camera RAW variants where supported.
+- Left/Right to navigate adjacent images in natural filename order; wraps at folder ends.
+- Fit to window (\`F\`), actual size (\`Ctrl+0\`), zoom, Ctrl+mouse wheel and drag to pan.
+- Fullscreen (\`F11\`), EXIF orientation, transparency checkerboard, animations and multi-frame navigation.
+- File information, drag and drop, open via Windows file association, show in Explorer.
+- Never edits, converts or saves originals. No accounts, upload, subscriptions or telemetry.
 
-- Show JPEG, PNG, GIF, WebP, BMP, TIFF, SVG, AVIF, HEIC and other supported images.
-- Decode camera RAW using a dedicated codec where available.
-- Navigate adjacent images; zoom, fit, show information and play animated frames.
-- Avoid editing, saving or uploading originals. Unsupported or damaged files must produce clear errors.
+**Format support is codec-dependent**, not a promise for every possible image extension. RAW support varies by camera, and Windows image plugins can vary by environment. Unknown or damaged files show an error. Images exceeding 100 megapixels and SVG data exceeding 16 MB are rejected.
 
-Support depends on the installed decoder and image contents. Not every extension or camera format can work.
+## Install and run
 
-## Development
-
-Requires Python 3.12+ on Windows. From the project root use:
+Requires Python 3.12+ on Windows to run from source. Download a Windows installer from [Releases](https://github.com/ertanturan/sabl-image/releases) once published.
 
 | Launcher | Purpose |
 | --- | --- |
-| \`run.cmd\` | Set up \`.venv\` and launch the app |
-| \`test.cmd\` | Run full test, coverage, compile, Ruff and Pyright checks |
-| \`build.cmd\` | Run checks then build an installer with PyInstaller and Inno Setup 6 |
+| \`run.cmd\` | Create or reuse \`.venv\`, install dependencies, launch the app |
+| \`test.cmd\` | Run tests, coverage, compile, Ruff and Pyright |
+| \`build.cmd\` | Run checks and build an installer using PyInstaller and Inno Setup 6 |
 
-PowerShell scripts live in \`scripts/\`. CI runs on Windows with Qt in offscreen mode.
+Python entry point: \`simple-images\`. Scripts also have PowerShell equivalents in \`scripts/\`.
 
-## Distribution
+The Windows installer registers image handlers but does not change the default image viewer. Use **File > Set as default image viewer** to open Windows Default Apps.
 
-The manual **Publish Windows installer** workflow increments the version, locks the release changelog, runs Windows tests and builds a versioned x64 installer plus SHA-256 checksum. It opens a release-record PR, which must be merged manually. A WinGet workflow is present but disabled until a package is approved and \`WINGET_ENABLED=true\` is configured alongside a \`WINGET_PAT\` secret.
+## Release process
 
-\`manifest.json\` describes branch protection rules. Apply it in GitHub Settings; committing it does not activate it. Enable immutable releases before publishing.
+The manual **Publish Windows installer** workflow bumps the version, freezes its changelog, verifies the Windows build and publishes installer plus SHA-256 checksum. It opens a release-record PR for manual merging. WinGet automation stays disabled until the package is approved and \`WINGET_ENABLED=true\` is configured with \`WINGET_PAT\`.
 
-See [AGENTS.md](AGENTS.md) for all code, testing, review and release rules.
+Import \`manifest.json\` as a repository ruleset in GitHub Settings and enable immutable releases before publishing. The JSON file does not activate protection on its own.
+
+See [AGENTS.md](AGENTS.md) for code, tests, CI, PR and release rules.
