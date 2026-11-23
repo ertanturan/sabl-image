@@ -20,7 +20,7 @@ def supported_extensions() -> frozenset[str]:
         if format_name in Image.OPEN
     }
     qt_formats = {
-        "." + item.data().decode("ascii", errors="ignore").lower()
+        "." + bytes(item.data()).decode("ascii", errors="ignore").lower()
         for item in QImageReader.supportedImageFormats()
     }
     return frozenset(pillow_formats | qt_formats | RAW_EXTENSIONS | VECTOR_EXTENSIONS)

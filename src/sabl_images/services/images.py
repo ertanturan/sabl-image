@@ -109,7 +109,7 @@ class ImageLoader:
         if image.isNull():
             raise ImageLoadError(reader.errorString())
         self._check_pixels(image.width(), image.height())
-        format_name = reader.format().data().decode("ascii", errors="replace").upper()
+        format_name = bytes(reader.format().data()).decode("ascii", errors="replace").upper()
         info = ImageInfo(
             path, format_name or path.suffix.lstrip(".").upper(),
             image.width(), image.height(), 1, False, path.stat().st_size,
