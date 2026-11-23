@@ -165,7 +165,7 @@ class ImageLoader:
                 1, False, path.stat().st_size,
             )
             return ImageDocument(info, image)
-        except (OSError, ValueError, RuntimeError) as error:
+        except (OSError, ValueError, RuntimeError, rawpy.LibRawError) as error:
             raise ImageLoadError("The camera RAW format or file could not be decoded.") from error
 
     @staticmethod
