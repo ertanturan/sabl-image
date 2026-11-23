@@ -20,30 +20,37 @@ For expected failures, `pytest.raises` is the assertion that encloses the Act ph
 ## Example
 
 ```python
-from sabl_images.services.library import DocumentSession
-from sabl_images.services.pages import FolderLibrary
+from pathlib import Path
+
+from sabl_images.services.library import FolderLibrary
 
 
-def test_rotate_page(session: DocumentSession) -> None:
-    service = FolderLibrary(session)
+def test_next_image(tmp_path: Path) -> None:
+    first = tmp_path / "photo1.png"
+    second = tmp_path / "photo2.png"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    library = FolderLibrary(first, frozenset({".png"}))
 
-    service.rotate(0)
+    actual = library.adjacent(1)
 
-    assert session.document[0].rotation == 90
+    assert actual == second.resolve()
 ```
 
 ```python
+from pathlib import Path
+
 import pytest
 
-from sabl_images.services.library import DocumentSession
-from sabl_images.services.pages import FolderLibrary
+from sabl_images.services.images import ImageLoadError, ImageLoader
 
 
-def test_delete_only_page_is_rejected(session: DocumentSession) -> None:
-    service = FolderLibrary(session)
+def test_missing_image_is_rejected(tmp_path: Path) -> None:
+    loader = ImageLoader()
+    missing = tmp_path / "missing.png"
 
-    with pytest.raises(ValueError):
-        service.delete(0)
+    with pytest.raises(ImageLoadError, match="not found"):
+        loader.open(missing)
 ```
 
 ## No logic in tests

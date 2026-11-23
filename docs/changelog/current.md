@@ -12,3 +12,4 @@
 
 ## Documentation
 - Establish SABL development rules, tests, CI, Windows packaging and release workflows.
+- Correct AAA skill examples and Markdown formatting in project guidance.
