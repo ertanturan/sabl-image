@@ -2,6 +2,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import cast
 
 from PySide6.QtCore import QObject, QSettings, QTimer, QUrl
 from PySide6.QtGui import QAction
@@ -71,7 +72,7 @@ class UpdateController(QObject):
     def check_if_due(self) -> None:
         if not self.auto_updates_action.isChecked():
             return
-        checked = float(self._settings.value("updates/last_successful_check", 0.0, type=float))
+        checked = cast(float, self._settings.value("updates/last_successful_check", 0.0, type=float))
         if automatic_check_due(checked, time.time()):
             self._request(manual=False)
 
