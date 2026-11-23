@@ -13,7 +13,7 @@ from sabl_images.ui.update_controller import UpdateController
 from sabl_images.ui.window import MainWindow
 
 LATEST = (
-    b'{"tag_name":"v9.0.0","body":"## New features\n- Viewer.",'
+    b'{"tag_name":"v9.0.0","body":"New viewer.",'
     b'"draft":false,"prerelease":false}'
 )
 
@@ -77,9 +77,10 @@ def test_disabling_automatic_checks_preserves_manual_action(
 
 
 def test_recent_check_does_not_start_network_request(
-    update_controller: UpdateController, update_settings: QSettings,
+    update_controller: UpdateController, update_settings: QSettings, monkeypatch,
 ) -> None:
-    update_settings.setValue("updates/last_successful_check", 9999999999.0)
+    update_settings.setValue("updates/last_successful_check", 999999.0)
+    monkeypatch.setattr("sabl_images.ui.update_controller.time.time", lambda: 1000000.0)
     network = Mock()
     update_controller._network = network
 
