@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt, QUrl
+from PySide6.QtCore import QSettings, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -23,10 +23,13 @@ from sabl_images.services.formats import supported_extensions
 from sabl_images.services.images import ImageDocument, ImageLoadError, ImageLoader
 from sabl_images.services.library import FolderLibrary
 from sabl_images.ui.canvas import ImageCanvas
+from sabl_images.ui.update_controller import UpdateController
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, loader: ImageLoader | None = None) -> None:
+    def __init__(
+        self, loader: ImageLoader | None = None, settings: QSettings | None = None
+    ) -> None:
         super().__init__()
         self.setWindowTitle("Simple Images")
         self.resize(1120, 760)
@@ -47,6 +50,8 @@ class MainWindow(QMainWindow):
         self._setup_central()
         self._setup_toolbar()
         self._setup_menu()
+        self._updates = UpdateController(self, settings)
+        self._updates.attach_menu(self._help_menu)
         self._update_state()
 
     def _setup_style(self) -> None:
@@ -139,8 +144,8 @@ class MainWindow(QMainWindow):
             view_menu.addAction(action)
         view_menu.addAction(self._action("Full screen", self._toggle_fullscreen, "F11"))
         view_menu.addAction(self._action("Image information", self._show_information, "Alt+Enter"))
-        help_menu = self.menuBar().addMenu("Help")
-        help_menu.addAction(self._action("About Simple Images", self._show_about))
+        self._help_menu = self.menuBar().addMenu("Help")
+        self._help_menu.addAction(self._action("About Simple Images", self._show_about))
 
     def choose_image(self) -> None:
         patterns = " ".join("*" + extension for extension in sorted(supported_extensions()))
@@ -292,6 +297,10 @@ class MainWindow(QMainWindow):
                 return
 
     def closeEvent(self, event) -> None:
+        if self._updates.download_in_progress:
+            self._updates.cancel_download()
+            event.ignore()
+            return
         self._timer.stop()
         if self._document is not None:
             self._document.close()

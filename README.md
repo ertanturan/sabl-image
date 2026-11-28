@@ -11,6 +11,10 @@
 - Fit to window (`F`), actual size (`Ctrl+0`), zoom, Ctrl+mouse wheel and drag to pan.
 - Fullscreen (`F11`), EXIF orientation, transparency checkerboard, animations and multi-frame navigation.
 - File information, drag and drop, open via Windows file association, show in Explorer.
+- **Help > What's New** loads the installed version's release notes offline, even without an image open.
+- **Updates:** optional daily GitHub release checks, persistent notice and Help > Check for Updates.
+- **Update now** downloads a SHA-256 verified installer and relaunches the installed Windows app.
+- **View on GitHub** remains available. Running from source can view releases but cannot auto-install.
 - Never edits, converts or saves originals. No accounts, upload, subscriptions or telemetry.
 
 **Format support is codec-dependent**, not a promise for every possible image extension. RAW support varies by camera, and Windows image plugins can vary by environment. Unknown or damaged files show an error. Images exceeding 100 megapixels and SVG data exceeding 16 MB are rejected.
