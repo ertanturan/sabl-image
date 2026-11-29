@@ -30,6 +30,8 @@ def display_rgba(image: Image.Image) -> Image.Image:
         target = ImageCms.createProfile("sRGB")
         base = image if image.mode in ("RGB", "CMYK", "LAB", "L") else image.convert("RGB")
         corrected = ImageCms.profileToProfile(base, source, target, outputMode="RGB")
+        if corrected is None:
+            return rgba
         corrected.putalpha(rgba.getchannel("A"))
         return corrected
     except (ImageCms.PyCMSError, OSError, ValueError, TypeError):

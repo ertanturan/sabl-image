@@ -8,8 +8,10 @@ class RecentImages:
         self.settings = settings
 
     def paths(self) -> tuple[Path, ...]:
-        values = self.settings.value("viewer/recent", [], type=list)
-        return tuple(Path(str(value)) for value in values if Path(str(value)).is_file())
+        values = self.settings.value("viewer/recent", [])
+        if not isinstance(values, (list, tuple)):
+            return ()
+        return tuple(Path(value) for value in values if isinstance(value, str) and Path(value).is_file())
 
     def record(self, path: Path) -> None:
         resolved = path.resolve()
