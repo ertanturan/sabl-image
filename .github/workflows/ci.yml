@@ -41,5 +41,10 @@ jobs:
           QT_QPA_PLATFORM: offscreen
       - run: ./.venv/Scripts/python.exe -m compileall -q src
       - run: ./.venv/Scripts/python.exe -m ruff check .
-      - run: ./.venv/Scripts/python.exe -m pyright
+      - name: Type check using the installer virtual environment
+        shell: pwsh
+        run: |
+          $pythonPath = (Resolve-Path './.venv/Scripts/python.exe').Path
+          & $pythonPath -m pyright --pythonpath $pythonPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: ./.venv/Scripts/python.exe scripts/release.py verify-history
