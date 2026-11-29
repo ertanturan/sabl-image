@@ -10,12 +10,14 @@ function Initialize-Python {
         return
     }
 
-    if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3 -m venv $venvPath
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        & python -m venv $venvPath
+    } elseif (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3.12 -m venv $venvPath
     } elseif (Get-Command python -ErrorAction SilentlyContinue) {
         & python -m venv $venvPath
     } else {
-        throw 'Python 3.12 or newer is required. Install Python and try again.'
+        throw '64-bit Python 3.12 is required. Install Python and try again.'
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -33,11 +35,11 @@ function Invoke-Python {
 }
 
 Initialize-Python
-Invoke-Python -Arguments @('-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)')
+Invoke-Python -Arguments @('-c', 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and sys.maxsize > 2**32 else 1)')
 
 Push-Location $projectRoot
 try {
-    Invoke-Python -Arguments @('-m', 'pip', 'install', '-e', '.[dev]')
+    Invoke-Python -Arguments @('-m', 'pip', 'install', '--only-binary=pillow-jxl-plugin', '-e', '.[dev]')
 } finally {
     Pop-Location
 }

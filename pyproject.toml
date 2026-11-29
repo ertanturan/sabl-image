@@ -11,7 +11,7 @@ license = "MIT"
 dependencies = [
     "PySide6>=6.8,<7",
     "Pillow>=11.3,<14",
-    "pillow-jxl-plugin>=1.3,<2",
+    "pillow-jxl-plugin>=1.3.8,<2",
     "pillow-heif>=1.0,<2",
     "rawpy>=0.25,<1",
 ]

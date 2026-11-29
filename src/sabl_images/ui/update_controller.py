@@ -53,7 +53,10 @@ class UpdateController(QObject):
         )
         self.auto_updates_action.toggled.connect(self._change_auto)
         menu.addAction(self.auto_updates_action)
-        QTimer.singleShot(250, self.check_if_due)
+        self._startup_timer = QTimer(self)
+        self._startup_timer.setSingleShot(True)
+        self._startup_timer.timeout.connect(self.check_if_due)
+        self._startup_timer.start(250)
 
     def _announce_upgrade(self) -> None:
         previous = self._settings.value("releases/last_launched_version", "", type=str)
@@ -81,7 +84,9 @@ class UpdateController(QObject):
 
     def _request(self, manual: bool) -> None:
         if self._reply is not None:
+            self._manual = self._manual or manual
             return
+        self._startup_timer.stop()
         request = QNetworkRequest(
             QUrl("https://api.github.com/repos/ertanturan/sabl-image/releases/latest")
         )

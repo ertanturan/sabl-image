@@ -26,6 +26,7 @@ def update_settings(tmp_path: Path) -> QSettings:
 @pytest.fixture
 def update_window(qt_app: QApplication, update_settings: QSettings) -> MainWindow:
     window = MainWindow(settings=update_settings)
+    window._updates._startup_timer.stop()
 
     yield window
 
@@ -54,6 +55,7 @@ def test_manual_update_check_uses_public_github(update_controller: UpdateControl
 
     update_controller.check_updates()
 
+    network.get.assert_called_once()
     request = network.get.call_args.args[0]
     assert request.url().toString() == (
         "https://api.github.com/repos/ertanturan/sabl-image/releases/latest"
@@ -365,3 +367,38 @@ def test_closing_during_update_cancels_download(
 
     assert event.isAccepted() is False
     thread.requestInterruption.assert_called_once()
+
+
+def test_automatic_check_requests_public_github(update_controller: UpdateController) -> None:
+    network = Mock()
+    update_controller._network = network
+
+    update_controller.check_if_due()
+
+    network.get.assert_called_once()
+    assert network.get.call_args.args[0].url().toString() == (
+        "https://api.github.com/repos/ertanturan/sabl-image/releases/latest"
+    )
+    assert update_controller.check_updates_action.isEnabled() is False
+
+
+def test_manual_check_joins_pending_automatic_request(update_controller: UpdateController) -> None:
+    network = Mock()
+    update_controller._network = network
+    update_controller.check_if_due()
+
+    update_controller.check_updates()
+
+    network.get.assert_called_once()
+    assert update_controller._manual is True
+
+
+def test_manual_check_cancels_scheduled_startup_check(update_controller: UpdateController) -> None:
+    network = Mock()
+    update_controller._network = network
+    update_controller._startup_timer.start(250)
+
+    update_controller.check_updates()
+
+    assert update_controller._startup_timer.isActive() is False
+    network.get.assert_called_once()

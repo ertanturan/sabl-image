@@ -33,11 +33,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -e '.[dev]'
-      - run: python -m pytest -q --cov=sabl_images --cov-report=term-missing --cov-fail-under=80
+      - name: Install dependencies using the release setup script
+        shell: pwsh
+        run: ./scripts/run.ps1 -SetupOnly
+      - run: ./.venv/Scripts/python.exe -m pytest -q --cov=sabl_images --cov-report=term-missing --cov-fail-under=80
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: python -m compileall -q src
-      - run: python -m ruff check .
-      - run: python -m pyright
-      - run: python scripts/release.py verify-history
+      - run: ./.venv/Scripts/python.exe -m compileall -q src
+      - run: ./.venv/Scripts/python.exe -m ruff check .
+      - name: Type check using the installer virtual environment
+        shell: pwsh
+        run: |
+          $pythonPath = (Resolve-Path './.venv/Scripts/python.exe').Path
+          & $pythonPath -m pyright --pythonpath $pythonPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: ./.venv/Scripts/python.exe scripts/release.py verify-history
