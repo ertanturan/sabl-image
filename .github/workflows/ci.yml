@@ -33,7 +33,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -e '.[dev]'
+      - name: Install dependencies using the release setup script
+        shell: pwsh
+        run: ./scripts/run.ps1 -SetupOnly
+      - run: python -m pip install --only-binary=pillow-jxl-plugin -e '.[dev]'
       - run: python -m pytest -q --cov=sabl_images --cov-report=term-missing --cov-fail-under=80
         env:
           QT_QPA_PLATFORM: offscreen
