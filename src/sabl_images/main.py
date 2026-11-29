@@ -13,7 +13,7 @@ def main() -> int:
     window = MainWindow()
     window.show()
     if len(sys.argv) > 1:
-        window.open_image(Path(sys.argv[1]))
+        window.request_image(Path(sys.argv[1]))
     return app.exec()
 
 

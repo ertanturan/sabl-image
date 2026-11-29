@@ -4,15 +4,17 @@ from unittest.mock import Mock
 
 import pytest
 from PIL import Image
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QSettings, QUrl
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from sabl_images.ui.window import MainWindow
 
 
 @pytest.fixture
-def window(qt_app: QApplication) -> MainWindow:
-    viewer = MainWindow()
+def window(qt_app: QApplication, tmp_path: Path) -> MainWindow:
+    settings = QSettings(str(tmp_path / "viewer.ini"), QSettings.Format.IniFormat)
+    settings.setValue("updates/automatic", False)
+    viewer = MainWindow(settings=settings)
 
     yield viewer
 
@@ -57,23 +59,25 @@ def test_window_opens_image_without_modifying_file(window: MainWindow, png_path:
     assert png_path.read_bytes() == original
 
 
-def test_window_navigates_images(window: MainWindow, png_path: Path) -> None:
+def test_window_navigates_images(window: MainWindow, png_path: Path, qtbot) -> None:
     next_image = png_path.parent / "photo2.png"
     Image.new("RGB", (9, 6), "blue").save(next_image)
     window.open_image(png_path)
 
-    window._navigate(1)
+    with qtbot.waitSignal(window.image_loaded, timeout=5000):
+        window._navigate(1)
 
     assert window.windowTitle() == "photo2.png | Simple Images"
     assert window._previous_action.isEnabled() is True
 
 
-def test_window_wraps_navigation(window: MainWindow, png_path: Path) -> None:
+def test_window_wraps_navigation(window: MainWindow, png_path: Path, qtbot) -> None:
     next_image = png_path.parent / "photo2.png"
     Image.new("RGB", (9, 6), "blue").save(next_image)
     window.open_image(png_path)
 
-    window._navigate(-1)
+    with qtbot.waitSignal(window.image_loaded, timeout=5000):
+        window._navigate(-1)
 
     assert window.windowTitle() == "photo2.png | Simple Images"
 
@@ -254,11 +258,12 @@ def test_window_rejects_nonfile_drag(window: MainWindow) -> None:
     event.acceptProposedAction.assert_not_called()
 
 
-def test_window_opens_local_file_drop(window: MainWindow, png_path: Path) -> None:
+def test_window_opens_local_file_drop(window: MainWindow, png_path: Path, qtbot) -> None:
     event = Mock()
     event.mimeData.return_value.urls.return_value = [QUrl.fromLocalFile(str(png_path))]
 
-    window.dropEvent(event)
+    with qtbot.waitSignal(window.image_loaded, timeout=5000):
+        window.dropEvent(event)
 
     assert window.windowTitle() == "photo.png | Simple Images"
     event.acceptProposedAction.assert_called_once()

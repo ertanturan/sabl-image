@@ -2,12 +2,14 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QTimer, Qt, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QPixmap
+from PySide6.QtCore import QSettings, QSize, QTimer, Qt, QUrl, Signal
+from PySide6.QtGui import QAction, QDesktopServices, QIcon, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -22,11 +24,14 @@ from sabl_images import __version__
 from sabl_images.services.formats import supported_extensions
 from sabl_images.services.images import ImageDocument, ImageLoadError, ImageLoader
 from sabl_images.services.library import FolderLibrary
+from sabl_images.services.loading import ImageLoadThread, LoadedImage, file_signature, load_image
+from sabl_images.services.recent import RecentImages
 from sabl_images.ui.canvas import ImageCanvas
 from sabl_images.ui.update_controller import UpdateController
 
 
 class MainWindow(QMainWindow):
+    image_loaded = Signal(bool)
     def __init__(
         self, loader: ImageLoader | None = None, settings: QSettings | None = None
     ) -> None:
@@ -39,6 +44,16 @@ class MainWindow(QMainWindow):
         self._document: ImageDocument | None = None
         self._library: FolderLibrary | None = None
         self._frame_index = 0
+        self._settings = settings if settings is not None else QSettings("SABL", "Simple Images")
+        self._recent = RecentImages(self._settings)
+        self._worker: ImageLoadThread | None = None
+        self._pending: Path | None = None
+        self._cache: dict[Path, LoadedImage] = {}
+        self._preloads: list[Path] = []
+        self._closing = False
+        self._slideshow = QTimer(self)
+        self._slideshow.setInterval(3000)
+        self._slideshow.timeout.connect(lambda: self._navigate(1))
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._advance_animation)
         self._canvas = ImageCanvas()
@@ -50,7 +65,7 @@ class MainWindow(QMainWindow):
         self._setup_central()
         self._setup_toolbar()
         self._setup_menu()
-        self._updates = UpdateController(self, settings)
+        self._updates = UpdateController(self, self._settings)
         self._updates.attach_menu(self._help_menu)
         self._update_state()
 
@@ -96,7 +111,19 @@ class MainWindow(QMainWindow):
         vertical.addLayout(buttons)
         vertical.addWidget(hint)
         self._stack.addWidget(self._welcome)
-        self._stack.addWidget(self._canvas)
+        self._viewer = QWidget()
+        viewer_layout = QVBoxLayout(self._viewer)
+        viewer_layout.setContentsMargins(0, 0, 0, 0)
+        viewer_layout.addWidget(self._canvas, 1)
+        self._thumbnails = QListWidget()
+        self._thumbnails.setViewMode(QListWidget.ViewMode.IconMode)
+        self._thumbnails.setFlow(QListWidget.Flow.LeftToRight)
+        self._thumbnails.setWrapping(False)
+        self._thumbnails.setIconSize(QSize(96, 64))
+        self._thumbnails.setFixedHeight(110)
+        self._thumbnails.itemClicked.connect(self._select_thumbnail)
+        viewer_layout.addWidget(self._thumbnails)
+        self._stack.addWidget(self._viewer)
         self.setCentralWidget(self._stack)
         self.statusBar().addPermanentWidget(self._location_label, 1)
         self.statusBar().addPermanentWidget(self._zoom_label)
@@ -135,6 +162,10 @@ class MainWindow(QMainWindow):
     def _setup_menu(self) -> None:
         file_menu = self.menuBar().addMenu("File")
         file_menu.addAction(self._open_action)
+        self._recent_menu = file_menu.addMenu("Recent images")
+        self._recent_menu.aboutToShow.connect(self._refresh_recent_menu)
+        self._refresh_recent_menu()
+        file_menu.addAction(self._action("Open recent folder", self._open_recent_folder))
         file_menu.addAction(self._action("Show in File Explorer", self._show_in_explorer, "Ctrl+E"))
         file_menu.addAction(self._action("Set as default image viewer", self._open_default_apps))
         file_menu.addSeparator()
@@ -142,6 +173,12 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("View")
         for action in (self._previous_action, self._next_action, self._fit_action, self._actual_action):
             view_menu.addAction(action)
+        view_menu.addAction(self._action("Rotate clockwise", lambda: self._canvas.rotate(90), "R"))
+        view_menu.addAction(self._action("Rotate counterclockwise", lambda: self._canvas.rotate(-90), "Shift+R"))
+        view_menu.addAction(self._action("Flip horizontally", self._canvas.flip, "H"))
+        self._slideshow_action = self._action("Slideshow", self._toggle_slideshow, "F5")
+        self._slideshow_action.setCheckable(True)
+        view_menu.addAction(self._slideshow_action)
         view_menu.addAction(self._action("Full screen", self._toggle_fullscreen, "F11"))
         view_menu.addAction(self._action("Image information", self._show_information, "Alt+Enter"))
         self._help_menu = self.menuBar().addMenu("Help")
@@ -149,36 +186,182 @@ class MainWindow(QMainWindow):
 
     def choose_image(self) -> None:
         patterns = " ".join("*" + extension for extension in sorted(supported_extensions()))
+        recent = self._recent.paths()
+        start = recent[0].parent if recent else Path.home()
         selected, _ = QFileDialog.getOpenFileName(
-            self, "Open image", str(Path.home()), f"Images ({patterns});;All files (*)",
+            self, "Open image", str(start), f"Images ({patterns});;All files (*)",
         )
         if selected:
-            self.open_image(Path(selected))
+            self.request_image(Path(selected))
 
     def open_image(self, path: Path) -> bool:
         try:
-            replacement = self._loader.open(path)
-            first = replacement.render_frame()
-            folder = FolderLibrary(replacement.info.path)
+            loaded = load_image(self._loader, path)
         except (ImageLoadError, OSError, ValueError, IndexError) as error:
-            QMessageBox.warning(self, "Cannot open image", str(error))
+            self._show_load_error(str(error))
             return False
+        self._accept_image(loaded)
+        return True
+
+    def request_image(self, path: Path) -> None:
+        if self._closing:
+            return
+        self._pending = path.resolve()
+        self._preloads.clear()
+        self._location_label.setText(f"Loading {path.name}...")
+        if self._worker is None:
+            self._start_next_load()
+
+    def _start_next_load(self) -> None:
+        if self._closing or self._worker is not None:
+            return
+        if self._pending is not None:
+            path = self._pending
+            self._pending = None
+            cached = self._cache.pop(path, None)
+            if cached is not None:
+                try:
+                    valid = cached.signature == file_signature(path)
+                except OSError:
+                    valid = False
+                if valid:
+                    self._accept_image(cached)
+                    self.image_loaded.emit(True)
+                    self._schedule_preloads()
+                    return
+                cached.close()
+            self._launch_worker(path, False)
+        elif self._preloads:
+            self._launch_worker(self._preloads.pop(0), True)
+
+    def _launch_worker(self, path: Path, preload: bool) -> None:
+        worker = ImageLoadThread(self._loader, path, preload)
+        self._worker = worker
+        worker.finished.connect(self._finish_load)
+        worker.start()
+
+    def _finish_load(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        self._worker = None
+        result = worker.result
+        if self._closing or (self._pending is not None and not worker.preload):
+            if result is not None:
+                result.close()
+        elif worker.preload:
+            if result is not None:
+                self._accept_preload(worker.path, result)
+        elif result is not None:
+            self._accept_image(result)
+            self.image_loaded.emit(True)
+            self._schedule_preloads()
+        else:
+            self._show_load_error(worker.error or "Unknown image error")
+            self.image_loaded.emit(False)
+        worker.deleteLater()
+        self._start_next_load()
+
+    def _accept_image(self, loaded: LoadedImage) -> None:
         self._timer.stop()
         if self._document is not None:
             self._document.close()
-        self._document = replacement
-        self._library = folder
+        self._document = loaded.document
+        self._library = loaded.library
         self._frame_index = 0
-        self._canvas.set_image(QPixmap.fromImage(first))
-        self._stack.setCurrentWidget(self._canvas)
-        self.setWindowTitle(f"{replacement.info.path.name} | Simple Images")
+        self._canvas.set_image(QPixmap.fromImage(loaded.frame))
+        self._stack.setCurrentWidget(self._viewer)
+        self._recent.record(loaded.document.info.path)
+        self.setWindowTitle(f"{loaded.document.info.path.name} | Simple Images")
+        self._refresh_thumbnails(loaded.frame)
         self._update_state()
         self._resume_animation()
-        return True
+
+    def _show_load_error(self, message: str) -> None:
+        self._slideshow.stop()
+        self._slideshow_action.setChecked(False)
+        self._update_state()
+        QMessageBox.warning(self, "Cannot open image", message)
+
+    def _neighbours(self) -> tuple[Path, ...]:
+        if self._library is None:
+            return ()
+        return tuple(dict.fromkeys(self._library.adjacent(offset) for offset in (-1, 0, 1)))
+
+    def _refresh_thumbnails(self, frame: QImage) -> None:
+        self._thumbnails.clear()
+        if self._document is None:
+            return
+        selected = self._document.info.path
+        for path in self._neighbours():
+            item = QListWidgetItem(path.name)
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            item.setToolTip(str(path))
+            self._thumbnails.addItem(item)
+            if path == selected:
+                self._set_thumbnail(item, frame)
+                self._thumbnails.setCurrentItem(item)
+            elif path in self._cache:
+                self._set_thumbnail(item, self._cache[path].frame)
+        self._thumbnails.setVisible(self._thumbnails.count() > 1)
+
+    @staticmethod
+    def _set_thumbnail(item: QListWidgetItem, frame: QImage) -> None:
+        thumbnail = frame.scaled(
+            96, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+        item.setIcon(QIcon(QPixmap.fromImage(thumbnail)))
+
+    def _schedule_preloads(self) -> None:
+        if self._document is None:
+            return
+        selected = self._document.info.path
+        wanted = [path for path in self._neighbours() if path != selected]
+        for path in tuple(self._cache):
+            if path not in wanted:
+                self._cache.pop(path).close()
+        self._preloads = [path for path in wanted if path not in self._cache]
+        self._start_next_load()
+
+    def _accept_preload(self, path: Path, loaded: LoadedImage) -> None:
+        for index in range(self._thumbnails.count()):
+            item = self._thumbnails.item(index)
+            if item.data(Qt.ItemDataRole.UserRole) == str(path):
+                self._set_thumbnail(item, loaded.frame)
+        if path in self._neighbours() and loaded.frame.width() * loaded.frame.height() <= 8_000_000:
+            old = self._cache.pop(path, None)
+            if old is not None:
+                old.close()
+            self._cache[path] = loaded
+        else:
+            loaded.close()
+
+    def _select_thumbnail(self, item: QListWidgetItem) -> None:
+        self.request_image(Path(str(item.data(Qt.ItemDataRole.UserRole))))
+
+    def _refresh_recent_menu(self) -> None:
+        self._recent_menu.clear()
+        for path in self._recent.paths():
+            action = self._recent_menu.addAction(str(path))
+            action.triggered.connect(lambda checked=False, selected=path: self.request_image(selected))
+        self._recent_menu.addSeparator()
+        self._recent_menu.addAction("Clear recent images", self._recent.clear)
+
+    def _open_recent_folder(self) -> None:
+        paths = self._recent.paths()
+        if paths:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths[0].parent)))
+
+    def _toggle_slideshow(self) -> None:
+        if self._slideshow.isActive():
+            self._slideshow.stop()
+        elif self._library is not None and self._library.total > 1:
+            self._slideshow.start()
+        self._slideshow_action.setChecked(self._slideshow.isActive())
 
     def _navigate(self, offset: int) -> None:
         if self._library is not None and self._library.total > 1:
-            self.open_image(self._library.adjacent(offset))
+            self.request_image(self._library.adjacent(offset))
 
     def _step_frame(self, offset: int) -> None:
         if self._document is None or self._document.info.frame_count < 2:
@@ -193,7 +376,7 @@ class MainWindow(QMainWindow):
             return
         try:
             image = self._document.render_frame(index)
-        except (OSError, ValueError, IndexError) as error:
+        except (ImageLoadError, OSError, ValueError, IndexError) as error:
             self._timer.stop()
             QMessageBox.warning(self, "Cannot display frame", str(error))
             return
@@ -228,6 +411,7 @@ class MainWindow(QMainWindow):
         library = self._library
         for action in (self._fit_action, self._actual_action, self._zoom_in_action, self._zoom_out_action):
             action.setEnabled(info is not None)
+        self._slideshow_action.setEnabled(library is not None and library.total > 1)
         self._previous_action.setEnabled(library is not None and library.total > 1)
         self._next_action.setEnabled(library is not None and library.total > 1)
         has_frames = info is not None and info.frame_count > 1
@@ -259,7 +443,8 @@ class MainWindow(QMainWindow):
             self, "Image information",
             f"Name: {info.path.name}\nPath: {info.path}\nFormat: {info.format_name}"
             f"\nDimensions: {info.width} x {info.height}"
-            f"\nFrames/pages: {info.frame_count}\nFile size: {info.file_bytes:,} bytes",
+            f"\nFrames/pages: {info.frame_count}\nFile size: {info.file_bytes:,} bytes"
+            + "\n" + "\n".join(f"{key}: {value}" for key, value in info.metadata),
         )
 
     def _show_about(self) -> None:
@@ -292,7 +477,7 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event) -> None:
         for url in event.mimeData().urls():
             if url.isLocalFile():
-                self.open_image(Path(url.toLocalFile()))
+                self.request_image(Path(url.toLocalFile()))
                 event.acceptProposedAction()
                 return
 
@@ -301,7 +486,20 @@ class MainWindow(QMainWindow):
             self._updates.cancel_download()
             event.ignore()
             return
+        self._closing = True
+        self._pending = None
+        self._preloads.clear()
+        self._slideshow.stop()
         self._timer.stop()
+        if self._worker is not None:
+            self._worker.wait()
+            if self._worker.result is not None:
+                self._worker.result.close()
+            self._worker.deleteLater()
+            self._worker = None
+        for loaded in self._cache.values():
+            loaded.close()
+        self._cache.clear()
         if self._document is not None:
             self._document.close()
         super().closeEvent(event)
