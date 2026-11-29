@@ -11,6 +11,7 @@
 - Decode JPEG XL images with a bundled decoder.
 
 ## Bugfixes
+- Use a compatible Python environment and binary JPEG XL decoder for Windows builds.
 - Handle missing colour conversion results and invalid stored recent-file settings.
 - Handle oversized images and close partially loaded documents on failure.
 
