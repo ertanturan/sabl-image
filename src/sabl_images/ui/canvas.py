@@ -1,5 +1,5 @@
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPixmap, QWheelEvent
+from PySide6.QtGui import QColor, QPainter, QPixmap, QTransform, QWheelEvent
 from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 
 
@@ -19,6 +19,9 @@ class ImageCanvas(QGraphicsView):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._fitted = True
         self._has_image = False
+        self._rotation = 0
+        self._flipped = False
+        self._source = QPixmap()
         self._checkerboard()
 
     def _checkerboard(self) -> None:
@@ -33,10 +36,37 @@ class ImageCanvas(QGraphicsView):
         self.setBackgroundBrush(tile)
 
     def set_image(self, image: QPixmap, reset: bool = True) -> None:
-        self._item.setPixmap(image)
-        self._scene.setSceneRect(QRectF(image.rect()))
+        self._source = image
         self._has_image = not image.isNull()
         if reset:
+            self._rotation = 0
+            self._flipped = False
+        self._apply_orientation()
+        if reset:
+            self.fit_image()
+
+    def _apply_orientation(self) -> None:
+        transform = QTransform().rotate(self._rotation)
+        if self._flipped:
+            transform.scale(-1, 1)
+        image = self._source.transformed(transform)
+        self._item.setPixmap(image)
+        self._scene.setSceneRect(QRectF(image.rect()))
+
+    def rotate(self, degrees: int) -> None:
+        if not self._has_image:
+            return
+        self._rotation = (self._rotation + degrees) % 360
+        self._apply_orientation()
+        if self._fitted:
+            self.fit_image()
+
+    def flip(self) -> None:
+        if not self._has_image:
+            return
+        self._flipped = not self._flipped
+        self._apply_orientation()
+        if self._fitted:
             self.fit_image()
 
     def fit_image(self) -> None:

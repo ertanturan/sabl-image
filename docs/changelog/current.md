@@ -6,11 +6,16 @@
 - See installed release notes offline, with Help > What's New always available.
 - Check for updates and install a checksum-verified Windows release in one click.
 
+- Browse adjacent thumbnails, view EXIF metadata and display embedded colour profiles in sRGB.
+- Rotate or flip the view, play a slideshow and reopen recent images or their folder.
+- Decode JPEG XL images with a bundled decoder.
+
 ## Bugfixes
-- None.
+- Handle missing colour conversion results and invalid stored recent-file settings.
+- Handle oversized images and close partially loaded documents on failure.
 
 ## Performance improvements
-- None.
+- Decode images and preload adjacent images in a background worker.
 
 ## Documentation
 - Establish SABL development rules, tests, CI, Windows packaging and release workflows.
