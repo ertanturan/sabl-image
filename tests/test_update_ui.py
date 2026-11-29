@@ -24,7 +24,9 @@ def update_settings(tmp_path: Path) -> QSettings:
 
 
 @pytest.fixture
-def update_window(qt_app: QApplication, update_settings: QSettings) -> MainWindow:
+def update_window(qt_app: QApplication, update_settings: QSettings, monkeypatch) -> MainWindow:
+    timer = Mock()
+    monkeypatch.setattr("sabl_images.ui.update_controller.QTimer", timer)
     window = MainWindow(settings=update_settings)
 
     yield window
@@ -54,6 +56,7 @@ def test_manual_update_check_uses_public_github(update_controller: UpdateControl
 
     update_controller.check_updates()
 
+    network.get.assert_called_once()
     request = network.get.call_args.args[0]
     assert request.url().toString() == (
         "https://api.github.com/repos/ertanturan/sabl-image/releases/latest"
@@ -365,3 +368,16 @@ def test_closing_during_update_cancels_download(
 
     assert event.isAccepted() is False
     thread.requestInterruption.assert_called_once()
+
+
+def test_automatic_check_requests_public_github(update_controller: UpdateController) -> None:
+    network = Mock()
+    update_controller._network = network
+
+    update_controller.check_if_due()
+
+    network.get.assert_called_once()
+    assert network.get.call_args.args[0].url().toString() == (
+        "https://api.github.com/repos/ertanturan/sabl-image/releases/latest"
+    )
+    assert update_controller.check_updates_action.isEnabled() is False
