@@ -1,4 +1,6 @@
 import sys
+from importlib.metadata import version
+from pathlib import Path
 from unittest.mock import Mock
 
 from PySide6.QtWidgets import QApplication
@@ -6,14 +8,23 @@ from PySide6.QtWidgets import QApplication
 from sabl_images import __version__
 from sabl_images.main import main
 from sabl_images.ui.window import MainWindow
+from versioning import check_version
 
 
-def test_version_matches_initial_release() -> None:
-    expected = "0.1.0"
+def test_version_matches_release_files() -> None:
+    root = Path(__file__).resolve().parents[1]
 
-    actual = __version__
+    actual = check_version(root)
 
-    assert actual == expected
+    assert actual == __version__
+
+
+def test_installed_metadata_matches_application_version() -> None:
+    package_name = "sabl-images"
+
+    actual = version(package_name)
+
+    assert actual == __version__
 
 
 def test_main_sets_application_identity(qt_app: QApplication, monkeypatch) -> None:
