@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Test merged-branch cleanup
+        run: node --test .github/scripts/delete-merged-branches.test.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
