@@ -26,7 +26,7 @@ from sabl_images.services.images import ImageDocument, ImageLoadError, ImageLoad
 from sabl_images.services.library import FolderLibrary
 from sabl_images.services.loading import ImageLoadThread, LoadedImage, file_signature, load_image
 from sabl_images.services.recent import RecentImages
-from sabl_images.ui.canvas import ImageCanvas
+from sabl_images.ui.canvas import ImageCanvas, ZOOM_STEP
 from sabl_images.ui.update_controller import UpdateController
 
 
@@ -145,8 +145,12 @@ class MainWindow(QMainWindow):
         self._next_action = self._action("Next", lambda: self._navigate(1), "Right")
         self._fit_action = self._action("Fit", self._canvas.fit_image, "F")
         self._actual_action = self._action("100%", self._canvas.actual_size, "Ctrl+0")
-        self._zoom_out_action = self._action("-", lambda: self._canvas.zoom(1 / 1.25), "Ctrl+-")
-        self._zoom_in_action = self._action("+", lambda: self._canvas.zoom(1.25), "Ctrl++")
+        self._zoom_out_action = self._action("-", lambda: self._canvas.zoom(1 / ZOOM_STEP), "Ctrl+-")
+        self._zoom_in_action = self._action("+", lambda: self._canvas.zoom(ZOOM_STEP))
+        self._zoom_in_action.setShortcuts([
+            QKeySequence("Ctrl++"),
+            QKeySequence("Ctrl+="),
+        ])
         self._previous_frame_action = self._action("Previous frame", lambda: self._step_frame(-1))
         self._next_frame_action = self._action("Next frame", lambda: self._step_frame(1))
         self._play_action = self._action("Pause", self._toggle_playback, "Space")
@@ -171,7 +175,10 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self._action("Exit", self.close, "Alt+F4"))
         view_menu = self.menuBar().addMenu("View")
-        for action in (self._previous_action, self._next_action, self._fit_action, self._actual_action):
+        for action in (
+            self._previous_action, self._next_action, self._zoom_out_action,
+            self._zoom_in_action, self._fit_action, self._actual_action,
+        ):
             view_menu.addAction(action)
         view_menu.addAction(self._action("Rotate clockwise", lambda: self._canvas.rotate(90), "R"))
         view_menu.addAction(self._action("Rotate counterclockwise", lambda: self._canvas.rotate(-90), "Shift+R"))

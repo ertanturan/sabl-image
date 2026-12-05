@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 from PySide6.QtCore import QSettings, QUrl
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from sabl_images.ui.window import MainWindow
@@ -267,3 +268,29 @@ def test_window_opens_local_file_drop(window: MainWindow, png_path: Path, qtbot)
 
     assert window.windowTitle() == "photo.png | Simple Images"
     event.acceptProposedAction.assert_called_once()
+
+
+def test_window_zoom_in_shortcuts_match_pdf(window: MainWindow) -> None:
+    expected = [QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")]
+
+    actual = window._zoom_in_action.shortcuts()
+
+    assert actual == expected
+
+
+def test_window_toolbar_zooms_to_125_percent(window: MainWindow, png_path: Path) -> None:
+    window.open_image(png_path)
+    window._canvas.actual_size()
+
+    window._zoom_in_action.trigger()
+
+    assert window._zoom_label.text() == "125%"
+
+
+def test_window_zoom_actions_are_available_in_view_menu(window: MainWindow) -> None:
+    view_menu = window.menuBar().actions()[1].menu()
+
+    actions = view_menu.actions()
+
+    assert window._zoom_in_action in actions
+    assert window._zoom_out_action in actions
