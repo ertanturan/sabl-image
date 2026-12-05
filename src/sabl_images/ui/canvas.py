@@ -3,6 +3,11 @@ from PySide6.QtGui import QColor, QPainter, QPixmap, QTransform, QWheelEvent
 from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 
 
+MIN_ZOOM = 0.25
+MAX_ZOOM = 2.0
+ZOOM_STEP = 1.25
+
+
 class ImageCanvas(QGraphicsView):
     zoom_changed = Signal(int)
 
@@ -74,6 +79,9 @@ class ImageCanvas(QGraphicsView):
             return
         self.resetTransform()
         self.fitInView(self._item, Qt.AspectRatioMode.KeepAspectRatio)
+        scale = self.transform().m11()
+        if scale > MAX_ZOOM:
+            self.scale(MAX_ZOOM / scale, MAX_ZOOM / scale)
         self._fitted = True
         self._report_zoom()
 
@@ -88,7 +96,7 @@ class ImageCanvas(QGraphicsView):
         if not self._has_image or multiplier <= 0:
             return
         current = self.transform().m11()
-        target = max(0.05, min(32.0, current * multiplier))
+        target = max(MIN_ZOOM, min(MAX_ZOOM, current * multiplier))
         self.scale(target / current, target / current)
         self._fitted = False
         self._report_zoom()
@@ -103,7 +111,18 @@ class ImageCanvas(QGraphicsView):
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.zoom(1.15 if event.angleDelta().y() > 0 else 1 / 1.15)
+            delta = event.angleDelta().y() or event.pixelDelta().y()
+            if delta:
+                self.zoom(ZOOM_STEP ** (delta / 120))
             event.accept()
             return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            delta = event.pixelDelta().y()
+            if not delta:
+                delta = event.angleDelta().y() * self.horizontalScrollBar().singleStep() / 40
+            if delta:
+                scrollbar = self.horizontalScrollBar()
+                scrollbar.setValue(scrollbar.value() - round(delta))
+                event.accept()
+                return
         super().wheelEvent(event)
