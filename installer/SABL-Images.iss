@@ -1,5 +1,5 @@
 #define AppName "Simple Images"
-#define AppVersion "0.1.0"
+#define AppVersion "1.0.0"
 
 [Setup]
 AppId={{0B44AA71-4EA2-49A4-9EAA-B820F196A385}
